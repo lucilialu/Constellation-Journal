@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Constellation Journal</title>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --void: #000000;
+            --starlight: #ffffff;
+            --cosmic-blue: #00f5ff;
+            --nebula-pink: #ff006e;
+            --aurora-green: #00ff9f;
+            --text-primary: #f8f9fa;
+            --text-dim: #adb5bd;
+            --glass-bg: rgba(18, 18, 24, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.08);
+        }
+
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: var(--void);
+            color: var(--text-primary);
+            overflow: hidden;
+            cursor: grab;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body.dragging {
+            cursor: grabbing;
+        }
+
+        #canvas {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+        }
+
+        .ui {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .ui > * {
+            pointer-events: auto;
+        }
+
+        /* Header */
+        .header {
+            position: absolute;
+            top: 40px;
+            left: 40px;
+            animation: fadeIn 1.5s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, var(--cosmic-blue), var(--aurora-green));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 6px;
+        }
+
+        .tagline {
+            font-size: 0.85rem;
+            color: var(--text-dim);
+            font-weight: 400;
+            letter-spacing: 0.01em;
+        }
+
+        /* Stats */
+        .stats {
+            position: absolute;
+            top: 40px;
+            right: 40px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px) saturate(180%);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            padding: 16px 24px;
+            animation: fadeIn 1.5s ease 0.3s both;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--text-dim);
+            font-weight: 500;
+            margin-bottom: 4px;
+        }
+
+        .stat-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 2rem;
+            font-weight: 600;
+            background: linear-gradient(135deg, var(--cosmic-blue), var(--nebula-pink));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        /* Controls */
+        .controls {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 12px;
+            animation: slideUp 1s ease 0.5s both;
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translate(-50%, 20px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+
+        .btn {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px) saturate(180%);
+            border: 1px solid var(--glass-border);
+            color: var(--text-primary);
+            padding: 14px 28px;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-family: 'Space Grotesk', sans-serif;
+            letter-spacing: -0.01em;
+        }
+
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.15);
+            transform: translateY(-2px);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--cosmic-blue), var(--aurora-green));
+            border: none;
+            color: var(--void);
+            font-weight: 600;
+        }
+
+        .btn-primary:hover {
+            box-shadow: 0 8px 32px rgba(0, 245, 255, 0.3);
+            transform: translateY(-2px);
+        }
+
+        /* Empty State */
+        .empty-state {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            animation: pulse 3s ease-in-out infinite;
+            max-width: 400px;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+
+        .empty-state-icon {
+            font-size: 4rem;
+            margin-bottom: 20px;
+        }
+
+        .empty-state-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 12px;
+            letter-spacing: -0.02em;
+        }
+
+        .empty-state-text {
+            font-size: 0.95rem;
+            color: var(--text-dim);
+            line-height: 1.6;
+        }
+
+        /* Modal Base */
+        .modal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.95);
+            background: var(--glass-bg);
+            backdrop-filter: blur(40px) saturate(180%);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 40px;
+            width: 90%;
+            max-width: 560px;
+            max-height: 85vh;
+            overflow-y: auto;
+            box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 100;
+        }
+
+        .modal.active {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 32px;
+        }
+
+        .modal-title {
+            font-size: 1.75rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, var(--starlight), var(--text-dim));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .close-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--glass-border);
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            color: var(--text-dim);
+            font-size: 1.25rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            font-weight: 300;
+        }
+
+        .close-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary);
+            transform: rotate(90deg);
+        }
+
+        /* Form Elements */
+        .form-group {
+            margin-bottom: 24px;
+        }
+
+        .label {
+            display: block;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--text-dim);
+            font-weight: 500;
+            margin-bottom: 10px;
+        }
+
+        .input,
+        .textarea {
+            width: 100%;
+            padding: 14px 16px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            color: var(--text-primary);
+            font-size: 0.95rem;
+            font-family: 'Space Grotesk', sans-serif;
+            transition: all 0.2s ease;
+            letter-spacing: -0.01em;
+        }
+
+        .input:focus,
+        .textarea:focus {
+            outline: none;
+            background: rgba(255, 255, 255, 0.05);
+            border-color: var(--cosmic-blue);
+            box-shadow: 0 0 0 3px rgba(0, 245, 255, 0.1);
+        }
+
+        .textarea {
+            min-height: 220px;
+            resize: vertical;
+            line-height: 1.7;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+        }
+
+        .input::placeholder,
+        .textarea::placeholder {
+            color: rgba(173, 181, 189, 0.4);
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 12px;
+            justify-content: flex-end;
+            margin-top: 32px;
+        }
+
+        /* Read Modal */
+        .entry-meta {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--cosmic-blue);
+            margin-bottom: 24px;
+            letter-spacing: 0.02em;
+        }
+
+        .entry-title {
+            font-size: 2rem;
+            font-weight: 600;
+            letter-spacing: -0.03em;
+            margin-bottom: 28px;
+            line-height: 1.2;
+            background: linear-gradient(135deg, var(--starlight), var(--text-dim));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .entry-content {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.95rem;
+            line-height: 1.9;
+            color: var(--text-primary);
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        /* Scrollbar */
+        .modal::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .modal::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .modal::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+        }
+
+        .modal::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        /* Instructions */
+        .instructions {
+            position: absolute;
+            bottom: 40px;
+            left: 40px;
+            font-size: 0.8rem;
+            color: var(--text-dim);
+            animation: fadeIn 2s ease 1s both;
+        }
+
+        .instructions div {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .key {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--glass-border);
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+        }
+
+        /* Sidebar Toggle Button */
+        .sidebar-toggle {
+            position: absolute;
+            top: 110px;
+            right: 40px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px) saturate(180%);
+            border: 1px solid var(--glass-border);
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            color: var(--text-primary);
+            font-size: 1.2rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            animation: fadeIn 1.5s ease 0.6s both;
+        }
+
+        .sidebar-toggle:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.15);
+            transform: scale(1.05);
+        }
+
+        /* Sidebar */
+        .sidebar {
+            position: fixed;
+            top: 0;
+            right: -400px;
+            width: 400px;
+            height: 100%;
+            background: var(--glass-bg);
+            backdrop-filter: blur(40px) saturate(180%);
+            border-left: 1px solid var(--glass-border);
+            transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar.active {
+            right: 0;
+        }
+
+        .sidebar-header {
+            padding: 32px 32px 24px;
+            border-bottom: 1px solid var(--glass-border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .sidebar-title {
+            font-size: 1.5rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+        }
+
+        .sidebar-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+        }
+
+        .entry-item {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .entry-item:hover {
+            background: rgba(255, 255, 255, 0.06);
+            border-color: rgba(255, 255, 255, 0.15);
+            transform: translateX(-4px);
+        }
+
+        .entry-item-date {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            color: var(--cosmic-blue);
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        .entry-item-preview {
+            font-size: 0.9rem;
+            color: var(--text-dim);
+            line-height: 1.5;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+        }
+
+        .sidebar-content::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .sidebar-content::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .sidebar-content::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+        }
+
+        .empty-sidebar {
+            text-align: center;
+            padding: 60px 32px;
+            color: var(--text-dim);
+        }
+
+        .empty-sidebar-icon {
+            font-size: 3rem;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header,
+            .stats,
+            .instructions {
+                position: absolute;
+                top: 20px;
+                left: 20px;
+                right: auto;
+            }
+
+            .stats {
+                top: auto;
+                bottom: 100px;
+                right: 20px;
+                left: auto;
+            }
+
+            .sidebar-toggle {
+                top: 80px;
+                right: 20px;
+            }
+
+            .sidebar {
+                width: 100%;
+                right: -100%;
+            }
+
+            .controls {
+                bottom: 20px;
+                flex-direction: row;
+                flex-wrap: wrap;
+            }
+
+            .modal {
+                padding: 28px;
+                max-width: 95%;
+            }
+
+            .instructions {
+                display: none;
+            }
+        }
+
+        /* Loading indicator */
+        .loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 2px solid rgba(0, 245, 255, 0.1);
+            border-top-color: var(--cosmic-blue);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+
+    <div class="ui">
+        <!-- Header -->
+        <div class="header">
+            <div class="logo">Constellation</div>
+            <div class="tagline">Your memories, mapped to the stars</div>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats">
+            <div class="stat-label">Entries</div>
+            <div class="stat-value" id="entryCount">0</div>
+        </div>
+
+        <!-- Sidebar Toggle -->
+        <button class="sidebar-toggle" onclick="toggleSidebar()">
+            <span>☰</span>
+        </button>
+
+        <!-- Sidebar -->
+        <div class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-title">All Entries</div>
+                <button class="close-btn" onclick="toggleSidebar()">×</button>
+            </div>
+            <div class="sidebar-content" id="sidebarContent">
+                <!-- Entries will be listed here -->
+            </div>
+        </div>
+
+        <!-- Empty State -->
+        <div class="empty-state" id="emptyState">
+            <div class="empty-state-icon">✦</div>
+            <div class="empty-state-title">Your constellation awaits</div>
+            <div class="empty-state-text">
+                Drag to explore · Click stars to read · Each entry becomes a star in your personal universe
+            </div>
+        </div>
+
+        <!-- Instructions -->
+        <div class="instructions">
+            <div><span class="key">Drag</span> Navigate space</div>
+            <div><span class="key">Click</span> Read entry</div>
+            <div><span class="key">ESC</span> Close</div>
+        </div>
+
+        <!-- Controls -->
+        <div class="controls">
+            <button class="btn btn-primary" onclick="openWriteModal()">
+                <span>✦</span>
+                <span>New Entry</span>
+            </button>
+            <button class="btn" onclick="resetView()">
+                <span>↻</span>
+                <span>Reset View</span>
+            </button>
+        </div>
+
+        <!-- Write Modal -->
+        <div class="modal" id="writeModal">
+            <div class="modal-header">
+                <div class="modal-title">New Entry</div>
+                <button class="close-btn" onclick="closeWriteModal()">×</button>
+            </div>
+            <form onsubmit="saveEntry(event)">
+                <div class="form-group">
+                    <label class="label">Date</label>
+                    <input 
+                        type="date" 
+                        class="input" 
+                        id="entryDate" 
+                        required
+                    >
+                </div>
+                <div class="form-group">
+                    <label class="label">Time</label>
+                    <input 
+                        type="time" 
+                        class="input" 
+                        id="entryTime" 
+                        required
+                    >
+                </div>
+                <div class="form-group">
+                    <label class="label">Content</label>
+                    <textarea 
+                        class="textarea" 
+                        id="entryContent" 
+                        placeholder="What's on your mind?"
+                        required
+                    ></textarea>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn" onclick="closeWriteModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save to Stars</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Read Modal -->
+        <div class="modal" id="readModal">
+            <div class="modal-header">
+                <div style="flex: 1;">
+                    <div class="modal-title" id="entryDateDisplay"></div>
+                    <div class="entry-meta" id="entryTimeDisplay"></div>
+                </div>
+                <button class="close-btn" onclick="closeReadModal()">×</button>
+            </div>
+            <div class="entry-content" id="entryContentDisplay"></div>
+            <div class="modal-actions">
+                <button class="btn" style="background: rgba(255, 0, 110, 0.1); color: var(--nebula-pink);" onclick="deleteCurrentEntry()">Delete Entry</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== Storage Manager ====================
+        class Journal {
+            constructor() {
+                this.key = 'constellation_entries';
+                this.entries = this.load();
+            }
+
+            load() {
+                const data = localStorage.getItem(this.key);
+                return data ? JSON.parse(data) : [];
+            }
+
+            save() {
+                localStorage.setItem(this.key, JSON.stringify(this.entries));
+            }
+
+            add(entryDate, entryTime, content) {
+                const entry = {
+                    id: Date.now(),
+                    entryDate,
+                    entryTime,
+                    content,
+                    timestamp: Date.now()
+                };
+                this.entries.push(entry);
+                this.save();
+                return entry;
+            }
+
+            getAll() {
+                return this.entries;
+            }
+
+            getById(id) {
+                return this.entries.find(e => e.id === id);
+            }
+
+            delete(id) {
+                this.entries = this.entries.filter(e => e.id !== id);
+                this.save();
+            }
+        }
+
+        const journal = new Journal();
+
+        // ==================== Soft Glow Orb Generator ====================
+        function createGlowTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            
+            // Create radial gradient for soft glow
+            const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+            gradient.addColorStop(0.2, 'rgba(255, 255, 255, 0.9)');
+            gradient.addColorStop(0.4, 'rgba(255, 255, 255, 0.6)');
+            gradient.addColorStop(0.7, 'rgba(255, 255, 255, 0.2)');
+            gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, 128, 128);
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            return texture;
+        }
+
+        // ==================== Three.js Scene ====================
+        let scene, camera, renderer, stars = [];
+        let isDragging = false, prevMouse = { x: 0, y: 0 };
+        let rotation = { x: 0, y: 0 };
+        let raycaster, mouse, hoveredStar = null;
+        let currentEntryId = null;
+        let glowTexture;
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x000000, 0.00012);
+
+            camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2500);
+            camera.position.z = 600;
+
+            renderer = new THREE.WebGLRenderer({
+                canvas: document.getElementById('canvas'),
+                antialias: true,
+                alpha: true
+            });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+            raycaster = new THREE.Raycaster();
+            raycaster.params.Points.threshold = 25;
+            mouse = new THREE.Vector2();
+
+            // Create shared glow texture
+            glowTexture = createGlowTexture();
+
+            createAmbientStars();
+            createEntryStars();
+            animate();
+        }
+
+        function createAmbientStars() {
+            const geometry = new THREE.BufferGeometry();
+            const vertices = [];
+            const sizes = [];
+
+            for (let i = 0; i < 8000; i++) {
+                vertices.push(
+                    (Math.random() - 0.5) * 2500,
+                    (Math.random() - 0.5) * 2500,
+                    (Math.random() - 0.5) * 2500
+                );
+                sizes.push(Math.random() * 1.5);
+            }
+
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geometry.setAttribute('size', new THREE.Float32BufferAttribute(sizes, 1));
+
+            const material = new THREE.PointsMaterial({
+                color: 0xffffff,
+                size: 1,
+                transparent: true,
+                opacity: 0.6,
+                sizeAttenuation: true
+            });
+
+            scene.add(new THREE.Points(geometry, material));
+        }
+
+        function createEntryStars() {
+            stars.forEach(s => scene.remove(s.mesh));
+            stars = [];
+
+            const entries = journal.getAll();
+            if (entries.length === 0) return;
+
+            entries.forEach((entry, i) => {
+                const phi = Math.acos(-1 + (2 * i) / entries.length);
+                const theta = Math.sqrt(entries.length * Math.PI) * phi;
+                const radius = 400 + Math.random() * 300;
+
+                const x = radius * Math.cos(theta) * Math.sin(phi);
+                const y = radius * Math.sin(theta) * Math.sin(phi);
+                const z = radius * Math.cos(phi);
+
+                const age = Date.now() - entry.timestamp;
+                const daysSinceCreation = age / (24 * 60 * 60 * 1000);
+                const brightness = Math.max(0.5, 1 - (daysSinceCreation / 60));
+
+                // Create main orb using sprite
+                const hue = 0.5 + Math.random() * 0.25; // Blue to cyan range
+                const color = new THREE.Color().setHSL(hue, 0.8, 0.6 + brightness * 0.2);
+                
+                const spriteMaterial = new THREE.SpriteMaterial({
+                    map: glowTexture,
+                    color: color,
+                    transparent: true,
+                    opacity: 0.9,
+                    blending: THREE.AdditiveBlending
+                });
+                
+                const sprite = new THREE.Sprite(spriteMaterial);
+                sprite.scale.set(35, 35, 1);
+                sprite.position.set(x, y, z);
+                sprite.userData = { 
+                    entryId: entry.id,
+                    baseColor: color.clone(),
+                    pulseOffset: Math.random() * Math.PI * 2,
+                    pulseSpeed: 0.8 + Math.random() * 0.4
+                };
+
+                // Add outer glow layer
+                const outerGlowMaterial = new THREE.SpriteMaterial({
+                    map: glowTexture,
+                    color: color,
+                    transparent: true,
+                    opacity: 0.3,
+                    blending: THREE.AdditiveBlending
+                });
+                
+                const outerGlow = new THREE.Sprite(outerGlowMaterial);
+                outerGlow.scale.set(60, 60, 1);
+                sprite.add(outerGlow);
+
+                // Add tiny sparkle particles
+                const sparkleGeometry = new THREE.BufferGeometry();
+                const sparklePositions = [];
+                const sparkleCount = 6;
+                
+                for (let j = 0; j < sparkleCount; j++) {
+                    const angle = (j / sparkleCount) * Math.PI * 2;
+                    const dist = 25 + Math.random() * 10;
+                    sparklePositions.push(
+                        Math.cos(angle) * dist,
+                        Math.sin(angle) * dist,
+                        0
+                    );
+                }
+                
+                sparkleGeometry.setAttribute('position', new THREE.Float32BufferAttribute(sparklePositions, 3));
+                
+                const sparkleMaterial = new THREE.PointsMaterial({
+                    color: color,
+                    size: 2,
+                    transparent: true,
+                    opacity: 0.6,
+                    blending: THREE.AdditiveBlending,
+                    sizeAttenuation: false
+                });
+                
+                const sparkles = new THREE.Points(sparkleGeometry, sparkleMaterial);
+                sprite.add(sparkles);
+
+                scene.add(sprite);
+                stars.push({ mesh: sprite, entry });
+            });
+
+            document.getElementById('emptyState').style.display = entries.length > 0 ? 'none' : 'block';
+            updateStats();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const time = Date.now() * 0.001;
+            
+            stars.forEach((s, i) => {
+                const orb = s.mesh;
+                const userData = orb.userData;
+                
+                // Gentle breathing effect (size pulsing)
+                const breathe = 1 + Math.sin(time * userData.pulseSpeed + userData.pulseOffset) * 0.15;
+                orb.scale.set(35 * breathe, 35 * breathe, 1);
+                
+                // Main orb opacity pulse (soft twinkling)
+                const twinkle = 0.7 + Math.sin(time * 1.5 + userData.pulseOffset) * 0.2;
+                orb.material.opacity = twinkle;
+                
+                // Outer glow pulse
+                if (orb.children[0]) {
+                    const glowPulse = 0.2 + Math.sin(time * 0.8 + userData.pulseOffset) * 0.15;
+                    orb.children[0].material.opacity = glowPulse;
+                }
+                
+                // Sparkle rotation and fade
+                if (orb.children[1]) {
+                    orb.children[1].rotation.z = time * 0.3 + i;
+                    orb.children[1].material.opacity = 0.4 + Math.sin(time * 2 + i) * 0.3;
+                }
+                
+                // Subtle color shift
+                const colorShift = Math.sin(time * 0.5 + userData.pulseOffset) * 0.05;
+                const baseHSL = userData.baseColor.getHSL({ h: 0, s: 0, l: 0 });
+                orb.material.color.setHSL(
+                    baseHSL.h + colorShift * 0.03,
+                    baseHSL.s,
+                    baseHSL.l + colorShift * 0.1
+                );
+                
+                // Gentle floating motion
+                const floatY = Math.sin(time * 0.4 + userData.pulseOffset) * 3;
+                const floatX = Math.cos(time * 0.3 + userData.pulseOffset * 1.3) * 2;
+                orb.position.y += (floatY - orb.userData.lastFloatY || 0);
+                orb.position.x += (floatX - orb.userData.lastFloatX || 0);
+                orb.userData.lastFloatY = floatY;
+                orb.userData.lastFloatX = floatX;
+            });
+
+            // Hover effect
+            if (hoveredStar) hoveredStar.scale.set(35, 35, 1);
+
+            if (stars.length > 0 && !isDragging) {
+                raycaster.setFromCamera(mouse, camera);
+                const hits = raycaster.intersectObjects(stars.map(s => s.mesh));
+                
+                if (hits.length > 0) {
+                    hoveredStar = hits[0].object;
+                    hoveredStar.scale.set(55, 55, 1);
+                    document.body.style.cursor = 'pointer';
+                } else {
+                    hoveredStar = null;
+                    document.body.style.cursor = isDragging ? 'grabbing' : 'grab';
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // ==================== Interaction ====================
+        const canvas = document.getElementById('canvas');
+
+        canvas.addEventListener('mousedown', e => {
+            isDragging = true;
+            document.body.classList.add('dragging');
+            prevMouse = { x: e.clientX, y: e.clientY };
+        });
+
+        canvas.addEventListener('mousemove', e => {
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+            if (isDragging) {
+                const dx = e.clientX - prevMouse.x;
+                const dy = e.clientY - prevMouse.y;
+
+                rotation.y += dx * 0.004;
+                rotation.x += dy * 0.004;
+                rotation.x = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, rotation.x));
+
+                updateCamera();
+                prevMouse = { x: e.clientX, y: e.clientY };
+            }
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            isDragging = false;
+            document.body.classList.remove('dragging');
+        });
+
+        canvas.addEventListener('click', () => {
+            if (stars.length === 0) return;
+
+            raycaster.setFromCamera(mouse, camera);
+            const hits = raycaster.intersectObjects(stars.map(s => s.mesh));
+
+            if (hits.length > 0) {
+                const id = hits[0].object.userData.entryId;
+                openReadModal(id);
+            }
+        });
+
+        function updateCamera() {
+            const radius = 600;
+            camera.position.x = radius * Math.sin(rotation.y) * Math.cos(rotation.x);
+            camera.position.y = radius * Math.sin(rotation.x);
+            camera.position.z = radius * Math.cos(rotation.y) * Math.cos(rotation.x);
+            camera.lookAt(0, 0, 0);
+        }
+
+        function resetView() {
+            rotation = { x: 0, y: 0 };
+            camera.position.set(0, 0, 600);
+            camera.lookAt(0, 0, 0);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // ==================== UI Controls ====================
+        function openWriteModal() {
+            const now = new Date();
+            const today = now.toISOString().split('T')[0];
+            const currentTime = now.toTimeString().slice(0, 5);
+            
+            document.getElementById('entryDate').value = today;
+            document.getElementById('entryTime').value = currentTime;
+            document.getElementById('writeModal').classList.add('active');
+            document.getElementById('entryContent').focus();
+        }
+
+        function closeWriteModal() {
+            document.getElementById('writeModal').classList.remove('active');
+            document.getElementById('entryDate').value = '';
+            document.getElementById('entryTime').value = '';
+            document.getElementById('entryContent').value = '';
+        }
+
+        function saveEntry(e) {
+            e.preventDefault();
+            const entryDate = document.getElementById('entryDate').value;
+            const entryTime = document.getElementById('entryTime').value;
+            const content = document.getElementById('entryContent').value.trim();
+
+            if (entryDate && entryTime && content) {
+                journal.add(entryDate, entryTime, content);
+                createEntryStars();
+                closeWriteModal();
+            }
+        }
+
+        function openReadModal(id) {
+            const entry = journal.getById(id);
+            if (!entry) return;
+
+            currentEntryId = id;
+
+            const date = new Date(entry.entryDate);
+            const formattedDate = date.toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+
+            document.getElementById('entryDateDisplay').textContent = formattedDate;
+            document.getElementById('entryTimeDisplay').textContent = entry.entryTime;
+            document.getElementById('entryContentDisplay').textContent = entry.content;
+            document.getElementById('readModal').classList.add('active');
+        }
+
+        function closeReadModal() {
+            document.getElementById('readModal').classList.remove('active');
+        }
+
+        function updateStats() {
+            document.getElementById('entryCount').textContent = journal.getAll().length;
+            updateSidebar();
+        }
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('active');
+        }
+
+        function updateSidebar() {
+            const entries = journal.getAll();
+            const container = document.getElementById('sidebarContent');
+
+            if (entries.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-sidebar">
+                        <div class="empty-sidebar-icon">✦</div>
+                        <div>No entries yet</div>
+                    </div>
+                `;
+                return;
+            }
+
+            // Sort by date and time, newest first
+            const sorted = [...entries].sort((a, b) => {
+                const dateA = new Date(a.entryDate + 'T' + a.entryTime);
+                const dateB = new Date(b.entryDate + 'T' + b.entryTime);
+                return dateB - dateA;
+            });
+
+            container.innerHTML = sorted.map(entry => {
+                const date = new Date(entry.entryDate);
+                const formattedDate = date.toLocaleDateString('en-US', {
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric'
+                });
+
+                const preview = entry.content.length > 80 
+                    ? entry.content.substring(0, 80) + '...'
+                    : entry.content;
+
+                return `
+                    <div class="entry-item" onclick="openReadModal(${entry.id})">
+                        <div class="entry-item-date">${formattedDate} · ${entry.entryTime}</div>
+                        <div class="entry-item-preview">${preview}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function deleteCurrentEntry() {
+            if (!currentEntryId) return;
+
+            if (confirm('Are you sure you want to delete this entry? This cannot be undone.')) {
+                journal.delete(currentEntryId);
+                createEntryStars();
+                closeReadModal();
+                currentEntryId = null;
+            }
+        }
+
+        // ==================== Keyboard Shortcuts ====================
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') {
+                closeWriteModal();
+                closeReadModal();
+            }
+            if (e.key === 'n' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                openWriteModal();
+            }
+        });
+
+        // ==================== Initialize ====================
+        init();
+        updateStats();
+    </script>
+</body>
+</html>
